@@ -1,7 +1,7 @@
 # 自定义检测面板：仅 tiles 和 script-providers，不改动分流/DNS/代理
 # 内嵌脚本固定样式，不从远程脚本覆盖；通过新版本更新。
-name: Tommy · Stash 检测面板 V1.0
-desc: 14 项独立折叠检测。成功点亮，失败灰色；地区仅在服务报告时显示。关闭旧 AI/Streaming/IPPure/Muse 覆写后启用。
+name: Tommy · Stash 检测面板 V1.1
+desc: 17 项独立折叠检测，新增出口 IP/ASN、双栈及 DNS 解析器探测；探测失败不代表无泄漏。关闭旧 AI/Streaming/IPPure/Muse 覆写后启用。
 tiles:
 - name: tommy-v1-chatgpt
   title: ChatGPT
@@ -101,6 +101,27 @@ tiles:
   backgroundColor: '#38383A'
   collapsed: true
   url: https://copilot.microsoft.com
+- name: tommy-v1-exit-ip
+  title: 出口 IP / ASN
+  icon: network
+  content: Checking…
+  backgroundColor: '#38383A'
+  collapsed: true
+  url: https://ippure.com
+- name: tommy-v1-ip-stack
+  title: IPv4 / IPv6
+  icon: arrow.left.arrow.right
+  content: Checking…
+  backgroundColor: '#38383A'
+  collapsed: true
+  url: https://test-ipv6.com
+- name: tommy-v1-dns-resolver
+  title: DNS 解析器
+  icon: server.rack
+  content: Checking…
+  backgroundColor: '#38383A'
+  collapsed: true
+  url: https://bash.ws/dnsleak
 script-providers:
   tommy-v1-chatgpt:
     payload: |
@@ -615,3 +636,83 @@ script-providers:
       if (/copilot|microsoft/i.test(r.body)) result("Available"+suffix(await traceRegion("https://copilot.microsoft.com")), COLOR);
       else result("Unknown");
       })().catch(() => result("Script Error"));
+  tommy-v1-exit-ip:
+    payload: |
+      const GRAY = "#38383A";
+      const get = (url, timeout = 5) => new Promise(resolve => {
+        try {
+          $httpClient.get({url, timeout, "auto-cookie": false}, (error, response, data) => {
+            const status = Number((response || {}).status || (response || {}).statusCode || 0);
+            resolve({ok: !error && status >= 200 && status < 300, body: typeof data === "string" ? data.trim() : ""});
+          });
+        } catch (_) { resolve({ok: false, body: ""}); }
+      });
+      const json = r => {try {return r.ok ? JSON.parse(r.body) : null;} catch (_) {return null;}};
+      const v4 = x => typeof x === "string" && /^(\d{1,3}\.){3}\d{1,3}$/.test(x) && x.split(".").every(n => Number(n) <= 255);
+      const v6 = x => typeof x === "string" && x.includes(":") && /^[0-9a-f:.]+$/i.test(x) && !/^::ffff:/i.test(x);
+      const result = (content, color = GRAY, url) => $done(url ? {content, backgroundColor: color, url} : {content, backgroundColor: color});
+      (async () => {
+        const j = json(await get("https://my.ippure.com/v1/info"));
+        if (!j || !(v4(j.ip) || v6(j.ip))) return result("IP unavailable");
+        const asn = String(j.asn || "").replace(/^AS/i, "");
+        const cc = /^[A-Z]{2}$/.test(j.countryCode || "") ? " · " + j.countryCode : "";
+        result(j.ip + " · " + (/^\d+$/.test(asn) ? "AS" + asn : "ASN unknown") + cc, "#336BB1");
+      })().catch(() => result("Script error"));
+  tommy-v1-ip-stack:
+    payload: |
+      const GRAY = "#38383A";
+      const get = (url, timeout = 5) => new Promise(resolve => {
+        try {
+          $httpClient.get({url, timeout, "auto-cookie": false}, (error, response, data) => {
+            const status = Number((response || {}).status || (response || {}).statusCode || 0);
+            resolve({ok: !error && status >= 200 && status < 300, body: typeof data === "string" ? data.trim() : ""});
+          });
+        } catch (_) { resolve({ok: false, body: ""}); }
+      });
+      const json = r => {try {return r.ok ? JSON.parse(r.body) : null;} catch (_) {return null;}};
+      const v4 = x => typeof x === "string" && /^(\d{1,3}\.){3}\d{1,3}$/.test(x) && x.split(".").every(n => Number(n) <= 255);
+      const v6 = x => typeof x === "string" && x.includes(":") && /^[0-9a-f:.]+$/i.test(x) && !/^::ffff:/i.test(x);
+      const result = (content, color = GRAY, url) => $done(url ? {content, backgroundColor: color, url} : {content, backgroundColor: color});
+      (async () => {
+        const [a,b] = await Promise.all([get("https://api.ipify.org?format=json"), get("https://api6.ipify.org?format=json")]);
+        const four = json(a), six = json(b);
+        const a4 = four && v4(four.ip), a6 = six && v6(six.ip);
+        result("IPv4: " + (a4 ? four.ip : "未测通") + "\nIPv6: " + (a6 ? six.ip : "未测通"), a4 || a6 ? "#336BB1" : GRAY);
+      })().catch(() => result("Script error"));
+  tommy-v1-dns-resolver:
+    payload: |
+      const GRAY = "#38383A";
+      const get = (url, timeout = 5) => new Promise(resolve => {
+        try {
+          $httpClient.get({url, timeout, "auto-cookie": false}, (error, response, data) => {
+            const status = Number((response || {}).status || (response || {}).statusCode || 0);
+            resolve({ok: !error && status >= 200 && status < 300, body: typeof data === "string" ? data.trim() : ""});
+          });
+        } catch (_) { resolve({ok: false, body: ""}); }
+      });
+      const json = r => {try {return r.ok ? JSON.parse(r.body) : null;} catch (_) {return null;}};
+      const v4 = x => typeof x === "string" && /^(\d{1,3}\.){3}\d{1,3}$/.test(x) && x.split(".").every(n => Number(n) <= 255);
+      const v6 = x => typeof x === "string" && x.includes(":") && /^[0-9a-f:.]+$/i.test(x) && !/^::ffff:/i.test(x);
+      const result = (content, color = GRAY, url) => $done(url ? {content, backgroundColor: color, url} : {content, backgroundColor: color});
+      // Fresh names force resolver queries. HTTPS certificate validation stays enabled.
+      // Only the script path is measured; no device-wide leak verdict is made.
+      (async () => {
+        const ticket = await get("https://bash.ws/id", 4);
+        const id = ticket.body;
+        if (!ticket.ok || !/^[a-z0-9-]{1,64}$/i.test(id)) return result("DNS test unavailable");
+        const probes = Array.from({length: 8}, (_, i) => get("https://" + (i+1) + "." + id + ".bash.ws/", 3));
+        await Promise.all(probes.concat([
+        get("https://ipv4.bash.ws/myip/test/" + id, 3),
+        get("https://ipv6.bash.ws/myip/test/" + id, 3)
+      ]));
+        const url = "https://bash.ws/dnsleak/test/" + id;
+        const j = json(await get(url + "?json=2", 5));
+        if (!Array.isArray(j) || j.some(x => x && x.type === "error")) return result("DNS result unavailable", GRAY, url);
+        const dns = j.filter(x => x && x.type === "dns" && (v4(x.ip) || v6(x.ip)));
+        const unique = dns.filter((x,i) => dns.findIndex(y => y.ip === x.ip) === i);
+        if (!unique.length) return result("No resolver observed", GRAY, url);
+        const first = unique[0];
+        const location = first.country_name || first.country || "";
+        const details = unique.length + " DNS · " + first.ip + (location ? " · " + location : "");
+        result(details, "#336BB1", url);
+      })().catch(() => result("Script error"));
