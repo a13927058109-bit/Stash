@@ -1,7 +1,7 @@
 # 自定义检测面板：仅 tiles 和 script-providers，不改动分流/DNS/代理
 # 内嵌脚本固定样式，不从远程脚本覆盖；通过新版本更新。
-name: Tommy · Stash 检测面板 V1.3
-desc: 16 项检测；服务状态统一为 状态 · 地区；地区缺失显示 --，Claude 独立验证；IPv4/IPv6/DNS 保持原检测逻辑。仅面板，不改分流。
+name: Tommy · Stash 检测面板 V1.4
+desc: 16 项检测；ChatGPT 网页及 iOS App 双检测、Codex 同色独立网页检测；统一状态与地区；其他检测保持不变。仅面板，不改分流。
 tiles:
 - name: tommy-v1-chatgpt
   title: ChatGPT
@@ -142,19 +142,25 @@ script-providers:
       const webHeaders={"Accept":"text/html,application/xhtml+xml","Accept-Language":"en-US,en;q=0.9"};
       
       (async()=>{
-      const [web,app,region]=await Promise.all([
+      const [web,app,webRegion,appRegion]=await Promise.all([
         get("https://api.openai.com/compliance/cookie_requirements",{Origin:"https://platform.openai.com",Accept:"*/*"}),
         get("https://ios.chat.openai.com/",{"Accept":"text/html","Accept-Language":"en-US,en;q=0.9","User-Agent":"Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1"}),
-        trace("https://api.openai.com")
+        trace("https://api.openai.com"),
+        trace("https://ios.chat.openai.com")
       ]);
       const valid=r=>ok(r)&&!blocked(r)&&!challenge(r);
       const w=valid(web),a=valid(app)&&!/"type"\s*:\s*"dc"/i.test(app.body);
-      if(w||a)return result(w&&a?"Available":w?"Web OK":"App OK",w?region:"",COLOR);
-      return result(challenge(web)||challenge(app)?"Verify":blocked(web)||blocked(app)?"Unavailable":fail(web),region);
+      if(w&&a){
+        if(webRegion&&appRegion&&webRegion!==appRegion)return $done({content:"Available · "+webRegion+"/"+appRegion,backgroundColor:AMBER});
+        return result("Available",webRegion||appRegion,COLOR);
+      }
+      if(w)return result("Web Only",webRegion,AMBER);
+      if(a)return result("App Only",appRegion,AMBER);
+      return result(challenge(web)||challenge(app)?"Verify":blocked(web)||blocked(app)||web.status===451||app.status===451?"Unavailable":(!valid(web)?fail(web):fail(app)),webRegion||appRegion);
       })().catch(()=>result("Script Error"));
   tommy-v1-codex:
     payload: |
-      const COLOR="#18191B";
+      const COLOR="#88A788";
       const GRAY="#38383A", AMBER="#A47729";
       const get=(url,headers={})=>new Promise(resolve=>{
         try{$httpClient.get({url,headers,timeout:5,"auto-cookie":false},(error,response,data)=>{
@@ -178,9 +184,20 @@ script-providers:
       const webHeaders={"Accept":"text/html,application/xhtml+xml","Accept-Language":"en-US,en;q=0.9"};
       
       (async()=>{
-      const [r,region]=await Promise.all([get("https://api.openai.com/compliance/cookie_requirements",{Origin:"https://platform.openai.com",Accept:"*/*"}),trace("https://api.openai.com")]);
-      if(ok(r)&&!blocked(r)&&!challenge(r))return result("Region OK",region,COLOR);
-      result(fail(r),region);
+      const [regionCheck,page,region,siteRegion]=await Promise.all([
+        get("https://api.openai.com/compliance/cookie_requirements",{Origin:"https://platform.openai.com",Accept:"*/*"}),
+        get("https://chatgpt.com/codex",webHeaders),
+        trace("https://api.openai.com"),
+        trace("https://chatgpt.com")
+      ]);
+      const valid=r=>ok(r)&&!blocked(r)&&!challenge(r);
+      if(challenge(regionCheck)||challenge(page))return result("Verify",siteRegion||region);
+      if(!valid(regionCheck))return result(fail(regionCheck),region||siteRegion);
+      if(!valid(page))return result(fail(page),siteRegion||region);
+      if(/auth\.openai\.com|\/auth\/login|\/login(?:[/?#]|$)/i.test(page.url||header(page,"location")))return result("Login Required",siteRegion||region,AMBER);
+      if(!/\bcodex\b/i.test(page.body))return result("Region OK",region,AMBER);
+      if(region&&siteRegion&&region!==siteRegion)return $done({content:"Available · "+siteRegion+"/"+region,backgroundColor:AMBER});
+      result("Available",siteRegion||region,COLOR);
       })().catch(()=>result("Script Error"));
   tommy-v1-claude:
     payload: |
