@@ -1,7 +1,7 @@
 # 自定义检测面板：仅 tiles 和 script-providers，不改动分流/DNS/代理
 # 内嵌脚本固定样式，不从远程脚本覆盖；通过新版本更新。
-name: Tommy · Stash 检测面板 V1.1
-desc: 17 项独立折叠检测，新增出口 IP/ASN、双栈及 DNS 解析器探测；探测失败不代表无泄漏。关闭旧 AI/Streaming/IPPure/Muse 覆写后启用。
+name: Tommy · Stash 检测面板 V1.2
+desc: 16 项检测；IPv4 风险与类型同地址校验，IPPure 优先、Proxycheck 补测；IPv6 与 DNS 独立观察。仅面板，不改分流。
 tiles:
 - name: tommy-v1-chatgpt
   title: ChatGPT
@@ -66,34 +66,6 @@ tiles:
   backgroundColor: '#38383A'
   collapsed: true
   url: https://www.disneyplus.com
-- name: tommy-v1-spotify
-  title: Spotify
-  icon: https://fastly.jsdelivr.net/gh/pengyanai/misc@main/collapsed-tiles/img/spotify.png
-  content: Checking…
-  backgroundColor: '#38383A'
-  collapsed: true
-  url: https://www.spotify.com
-- name: tommy-v1-ip-info
-  title: IP Information
-  icon: globe
-  content: Checking…
-  backgroundColor: '#38383A'
-  collapsed: true
-  url: https://ippure.com
-- name: tommy-v1-ip-risk
-  title: IP Risk Score
-  icon: shield.lefthalf.filled
-  content: Checking…
-  backgroundColor: '#38383A'
-  collapsed: true
-  url: https://ippure.com
-- name: tommy-v1-ip-type
-  title: IP Type
-  icon: house.fill
-  content: Checking…
-  backgroundColor: '#38383A'
-  collapsed: true
-  url: https://ippure.com
 - name: tommy-v1-copilot
   title: Copilot
   icon: https://fastly.jsdelivr.net/gh/pengyanai/misc@main/collapsed-tiles/img/copilot.png
@@ -102,14 +74,35 @@ tiles:
   collapsed: true
   url: https://copilot.microsoft.com
 - name: tommy-v1-exit-ip
-  title: 出口 IP / ASN
+  title: 出口 IPv4
   icon: network
   content: Checking…
   backgroundColor: '#38383A'
   collapsed: true
   url: https://ippure.com
+- name: tommy-v1-ip-info
+  title: IPv4 ASN
+  icon: globe
+  content: Checking…
+  backgroundColor: '#38383A'
+  collapsed: true
+  url: https://ippure.com
+- name: tommy-v1-ip-risk
+  title: IP 风险分
+  icon: shield.lefthalf.filled
+  content: Checking…
+  backgroundColor: '#38383A'
+  collapsed: true
+  url: https://ippure.com
+- name: tommy-v1-ip-type
+  title: IP 类型
+  icon: house.fill
+  content: Checking…
+  backgroundColor: '#38383A'
+  collapsed: true
+  url: https://ippure.com
 - name: tommy-v1-ip-stack
-  title: IPv4 / IPv6
+  title: IPv6 状态
   icon: arrow.left.arrow.right
   content: Checking…
   backgroundColor: '#38383A'
@@ -192,7 +185,7 @@ script-providers:
       };
       (async () => {
       const r = await get("https://api.openai.com/compliance/cookie_requirements",{Origin:"https://platform.openai.com",Accept:"*/*"});
-      if (ok(r) && !blocked(r) && !challenge(r)) result("Region Available"+suffix(await traceRegion("https://api.openai.com")), COLOR);
+      if (ok(r) && !blocked(r) && !challenge(r)) result("Region OK"+suffix(await traceRegion("https://api.openai.com")), COLOR);
       else result(fail(r));
       })().catch(() => result("Script Error"));
   tommy-v1-claude:
@@ -451,158 +444,6 @@ script-providers:
       if (/disney/i.test(r.body)) result("Available"+"", COLOR);
       else result("Unknown");
       })().catch(() => result("Script Error"));
-  tommy-v1-spotify:
-    payload: |
-      // Tommy Stash Tiles V1.0 — Spotify
-      const COLOR = "#1DB954";
-      const GRAY = "#38383A";
-      const get = (url, headers) => new Promise(resolve => {
-        try {
-          $httpClient.get(headers ? {url, headers} : url, (error, response, data) => {
-            resolve({error, status: Number((response || {}).status || (response || {}).statusCode || 0),
-              headers: (response || {}).headers || {}, url: (response || {}).url || "", body: typeof data === "string" ? data : ""});
-          });
-        } catch (e) { resolve({error: true, status: 0, headers: {}, url: "", body: ""}); }
-      });
-      const ok = r => !r.error && r.status >= 200 && r.status < 300;
-      const blocked = r => /unsupported.country|not available in your (country|region)|unavailable in your (country|region)|not yet available in your (country|region)|disallowed isp|been blocked/i.test(r.body);
-      const challenge = r => /<title>\s*just a moment|verify (that )?you are human|checking your browser|<title>\s*access denied/i.test(r.body);
-      const fail = r => r.error || !r.status ? "Network Error" : challenge(r) ? "Verification Required" : blocked(r) || r.status === 403 || r.status === 451 ? "Not Available" : "HTTP " + r.status;
-      const header = (r, key) => { const k = Object.keys(r.headers).find(x => x.toLowerCase() === key.toLowerCase()); return k ? String(r.headers[k]) : ""; };
-      const result = (content, color) => $done({content: String(content), backgroundColor: color || GRAY});
-      const suffix = cc => /^[A-Z]{2}$/.test(String(cc || "")) ? " (" + cc + ")" : "";
-      const country = x => /^[a-z]{2}$/i.test(String(x || "")) ? String(x).toUpperCase() : "";
-      const traceRegion = async origin => {
-        const r=await get(origin+"/cdn-cgi/trace");
-        if (!ok(r) || !/^ip=.+$/m.test(r.body)) return "";
-        const m=r.body.match(/^loc=([A-Z]{2})\r?$/m);
-        return m ? m[1] : "";
-      };
-      (async () => {
-      const r = await get("https://spclient.wg.spotify.com/signup/public/v1/account?validate=1&email=test%40test.com",{"User-Agent":"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/125.0.0.0 Safari/537.36","Accept-Language":"en"});
-      if (!ok(r)) {result(fail(r));return;}
-      let j;try {j=JSON.parse(r.body);} catch(e){result("Unknown");return;}
-      const cc=country(j.country);
-      if (j.is_country_launched===false) {result("Not Available"+suffix(cc));return;}
-      if (cc && j.is_country_launched===true) {result("Available"+suffix(cc), COLOR);return;}
-      if (cc) {result("Region "+cc+" · Unverified");return;}
-      result("Unknown");
-      })().catch(() => result("Script Error"));
-  tommy-v1-ip-info:
-    payload: |
-      // Tommy Stash Tiles V1.0 — IP Information
-      const COLOR = "#336BB1";
-      const GRAY = "#38383A";
-      const get = (url, headers) => new Promise(resolve => {
-        try {
-          $httpClient.get(headers ? {url, headers} : url, (error, response, data) => {
-            resolve({error, status: Number((response || {}).status || (response || {}).statusCode || 0),
-              headers: (response || {}).headers || {}, url: (response || {}).url || "", body: typeof data === "string" ? data : ""});
-          });
-        } catch (e) { resolve({error: true, status: 0, headers: {}, url: "", body: ""}); }
-      });
-      const ok = r => !r.error && r.status >= 200 && r.status < 300;
-      const blocked = r => /unsupported.country|not available in your (country|region)|unavailable in your (country|region)|not yet available in your (country|region)|disallowed isp|been blocked/i.test(r.body);
-      const challenge = r => /<title>\s*just a moment|verify (that )?you are human|checking your browser|<title>\s*access denied/i.test(r.body);
-      const fail = r => r.error || !r.status ? "Network Error" : challenge(r) ? "Verification Required" : blocked(r) || r.status === 403 || r.status === 451 ? "Not Available" : "HTTP " + r.status;
-      const header = (r, key) => { const k = Object.keys(r.headers).find(x => x.toLowerCase() === key.toLowerCase()); return k ? String(r.headers[k]) : ""; };
-      const result = (content, color) => $done({content: String(content), backgroundColor: color || GRAY});
-      const suffix = cc => /^[A-Z]{2}$/.test(String(cc || "")) ? " (" + cc + ")" : "";
-      const country = x => /^[a-z]{2}$/i.test(String(x || "")) ? String(x).toUpperCase() : "";
-      const traceRegion = async origin => {
-        const r=await get(origin+"/cdn-cgi/trace");
-        if (!ok(r) || !/^ip=.+$/m.test(r.body)) return "";
-        const m=r.body.match(/^loc=([A-Z]{2})\r?$/m);
-        return m ? m[1] : "";
-      };
-      (async () => {
-      const r = await get("https://my.ippure.com/v1/info");
-      if (!ok(r)) {result(fail(r));return;}
-      let j;try {j=JSON.parse(r.body);} catch(e) {result("Invalid Data");return;}
-      if (!j || typeof j !== "object") {result("No Data");return;}
-
-      const cc=country(j.countryCode);
-      const city=j.city || j.region || j.country;
-      const asn=j.asn ? "AS"+String(j.asn).replace(/^AS/i,"") : "";
-      if (!city && !j.ip) {result("No Data");return;}
-      result((city || j.ip)+suffix(cc)+(asn ? " · "+asn : ""),COLOR);
-      })().catch(() => result("Script Error"));
-  tommy-v1-ip-risk:
-    payload: |
-      // Tommy Stash Tiles V1.0 — IP Risk Score
-      const COLOR = "#599B72";
-      const GRAY = "#38383A";
-      const get = (url, headers) => new Promise(resolve => {
-        try {
-          $httpClient.get(headers ? {url, headers} : url, (error, response, data) => {
-            resolve({error, status: Number((response || {}).status || (response || {}).statusCode || 0),
-              headers: (response || {}).headers || {}, url: (response || {}).url || "", body: typeof data === "string" ? data : ""});
-          });
-        } catch (e) { resolve({error: true, status: 0, headers: {}, url: "", body: ""}); }
-      });
-      const ok = r => !r.error && r.status >= 200 && r.status < 300;
-      const blocked = r => /unsupported.country|not available in your (country|region)|unavailable in your (country|region)|not yet available in your (country|region)|disallowed isp|been blocked/i.test(r.body);
-      const challenge = r => /<title>\s*just a moment|verify (that )?you are human|checking your browser|<title>\s*access denied/i.test(r.body);
-      const fail = r => r.error || !r.status ? "Network Error" : challenge(r) ? "Verification Required" : blocked(r) || r.status === 403 || r.status === 451 ? "Not Available" : "HTTP " + r.status;
-      const header = (r, key) => { const k = Object.keys(r.headers).find(x => x.toLowerCase() === key.toLowerCase()); return k ? String(r.headers[k]) : ""; };
-      const result = (content, color) => $done({content: String(content), backgroundColor: color || GRAY});
-      const suffix = cc => /^[A-Z]{2}$/.test(String(cc || "")) ? " (" + cc + ")" : "";
-      const country = x => /^[a-z]{2}$/i.test(String(x || "")) ? String(x).toUpperCase() : "";
-      const traceRegion = async origin => {
-        const r=await get(origin+"/cdn-cgi/trace");
-        if (!ok(r) || !/^ip=.+$/m.test(r.body)) return "";
-        const m=r.body.match(/^loc=([A-Z]{2})\r?$/m);
-        return m ? m[1] : "";
-      };
-      (async () => {
-      const r = await get("https://my.ippure.com/v1/info");
-      if (!ok(r)) {result(fail(r));return;}
-      let j;try {j=JSON.parse(r.body);} catch(e) {result("Invalid Data");return;}
-      if (!j || typeof j !== "object") {result("No Data");return;}
-
-      const raw=j.fraudScore;
-      const score=typeof raw==="number" ? raw : typeof raw==="string" && raw.trim()!=="" ? Number(raw) : NaN;
-      if (!Number.isFinite(score) || score<0 || score>100) {result("No Score");return;}
-      const level=score<40 ? "Low Risk" : score<70 ? "Medium Risk" : "High Risk";
-      result(score+"/100 · "+level,score<40?COLOR:score<70?"#B98625":"#B92F35");
-      })().catch(() => result("Script Error"));
-  tommy-v1-ip-type:
-    payload: |
-      // Tommy Stash Tiles V1.0 — IP Type
-      const COLOR = "#6C54A0";
-      const GRAY = "#38383A";
-      const get = (url, headers) => new Promise(resolve => {
-        try {
-          $httpClient.get(headers ? {url, headers} : url, (error, response, data) => {
-            resolve({error, status: Number((response || {}).status || (response || {}).statusCode || 0),
-              headers: (response || {}).headers || {}, url: (response || {}).url || "", body: typeof data === "string" ? data : ""});
-          });
-        } catch (e) { resolve({error: true, status: 0, headers: {}, url: "", body: ""}); }
-      });
-      const ok = r => !r.error && r.status >= 200 && r.status < 300;
-      const blocked = r => /unsupported.country|not available in your (country|region)|unavailable in your (country|region)|not yet available in your (country|region)|disallowed isp|been blocked/i.test(r.body);
-      const challenge = r => /<title>\s*just a moment|verify (that )?you are human|checking your browser|<title>\s*access denied/i.test(r.body);
-      const fail = r => r.error || !r.status ? "Network Error" : challenge(r) ? "Verification Required" : blocked(r) || r.status === 403 || r.status === 451 ? "Not Available" : "HTTP " + r.status;
-      const header = (r, key) => { const k = Object.keys(r.headers).find(x => x.toLowerCase() === key.toLowerCase()); return k ? String(r.headers[k]) : ""; };
-      const result = (content, color) => $done({content: String(content), backgroundColor: color || GRAY});
-      const suffix = cc => /^[A-Z]{2}$/.test(String(cc || "")) ? " (" + cc + ")" : "";
-      const country = x => /^[a-z]{2}$/i.test(String(x || "")) ? String(x).toUpperCase() : "";
-      const traceRegion = async origin => {
-        const r=await get(origin+"/cdn-cgi/trace");
-        if (!ok(r) || !/^ip=.+$/m.test(r.body)) return "";
-        const m=r.body.match(/^loc=([A-Z]{2})\r?$/m);
-        return m ? m[1] : "";
-      };
-      (async () => {
-      const r = await get("https://my.ippure.com/v1/info");
-      if (!ok(r)) {result(fail(r));return;}
-      let j;try {j=JSON.parse(r.body);} catch(e) {result("Invalid Data");return;}
-      if (!j || typeof j !== "object") {result("No Data");return;}
-
-      const res=j.isResidential, brd=j.isBroadcast;
-      if (typeof res!=="boolean" || typeof brd!=="boolean") {result("No Type Data");return;}
-      result((res?"Residential":"Data Center")+" · "+(brd?"Broadcast":"Native"),COLOR);
-      })().catch(() => result("Script Error"));
   tommy-v1-copilot:
     payload: |
       // Tommy Stash Tiles V1.0 — Copilot
@@ -638,47 +479,217 @@ script-providers:
       })().catch(() => result("Script Error"));
   tommy-v1-exit-ip:
     payload: |
-      const GRAY = "#38383A";
-      const get = (url, timeout = 5) => new Promise(resolve => {
+      const GRAY = "#38383A", BLUE = "#336BB1", AMBER = "#B98625";
+      const get = (url, timeout=5) => new Promise(resolve => {
         try {
-          $httpClient.get({url, timeout, "auto-cookie": false}, (error, response, data) => {
-            const status = Number((response || {}).status || (response || {}).statusCode || 0);
-            resolve({ok: !error && status >= 200 && status < 300, body: typeof data === "string" ? data.trim() : ""});
+          $httpClient.get({url, timeout, "auto-cookie":false}, (error,response,data) => {
+            const status=Number((response||{}).status||(response||{}).statusCode||0);
+            resolve({ok:!error && status>=200 && status<300, body:typeof data==="string"?data.trim():""});
           });
-        } catch (_) { resolve({ok: false, body: ""}); }
+        } catch (_) {resolve({ok:false,body:""});}
       });
-      const json = r => {try {return r.ok ? JSON.parse(r.body) : null;} catch (_) {return null;}};
-      const v4 = x => typeof x === "string" && /^(\d{1,3}\.){3}\d{1,3}$/.test(x) && x.split(".").every(n => Number(n) <= 255);
-      const v6 = x => typeof x === "string" && x.includes(":") && /^[0-9a-f:.]+$/i.test(x) && !/^::ffff:/i.test(x);
-      const result = (content, color = GRAY, url) => $done(url ? {content, backgroundColor: color, url} : {content, backgroundColor: color});
-      (async () => {
-        const j = json(await get("https://my.ippure.com/v1/info"));
-        if (!j || !(v4(j.ip) || v6(j.ip))) return result("IP unavailable");
-        const asn = String(j.asn || "").replace(/^AS/i, "");
-        const cc = /^[A-Z]{2}$/.test(j.countryCode || "") ? " · " + j.countryCode : "";
-        result(j.ip + " · " + (/^\d+$/.test(asn) ? "AS" + asn : "ASN unknown") + cc, "#336BB1");
-      })().catch(() => result("Script error"));
+      const json = r => {try{return r.ok?JSON.parse(r.body):null;}catch(_){return null;}};
+      const v4 = x => typeof x==="string" && /^(\d{1,3}\.){3}\d{1,3}$/.test(x) && x.split(".").every(n=>Number(n)<=255);
+      const v6 = x => typeof x==="string" && x.includes(":") && /^[0-9a-f:]+$/i.test(x);
+      const cc = x => /^[A-Z]{2}$/i.test(String(x||"")) ? String(x).toUpperCase() : "";
+      const asn = x => {const s=String(x||"").replace(/^AS/i,"");return /^\d+$/.test(s)?"AS"+s:"";};
+      const done = (content,backgroundColor=GRAY,url) => $done(url?{content,backgroundColor,url}:{content,backgroundColor});
+      const fetch4 = async () => {const j=json(await get("https://api.ipify.org?format=json"));return j&&v4(j.ip)?j.ip:"";};
+      const pure = async () => json(await get("https://my.ippure.com/v1/info"));
+      const local = ip => {
+        let a="",c="";
+        try {a=asn($utils.ipasn(ip));}catch(_){}
+        try {c=cc($utils.geoip(ip));}catch(_){}
+        return {a,c};
+      };
+      const pc = async ip => {
+        if (!v4(ip)) return null;
+        const j=json(await get("https://proxycheck.io/v3/"+ip));
+        return j&&j.status==="ok"&&j[ip]&&typeof j[ip]==="object"?j[ip]:null;
+      };
+      const score = x => {const n=typeof x==="number"?x:typeof x==="string"&&x.trim()!==""?Number(x):NaN;return Number.isFinite(n)&&n>=0&&n<=100?n:null;};
+      const details = ip => "https://ippure.com";
+      
+      (async()=>{
+      const ip=await fetch4();
+      if(!ip) return done("IPv4 未测通");
+      done(ip,BLUE,details(ip));
+      })().catch(()=>done("检测异常"));
+  tommy-v1-ip-info:
+    payload: |
+      const GRAY = "#38383A", BLUE = "#336BB1", AMBER = "#B98625";
+      const get = (url, timeout=5) => new Promise(resolve => {
+        try {
+          $httpClient.get({url, timeout, "auto-cookie":false}, (error,response,data) => {
+            const status=Number((response||{}).status||(response||{}).statusCode||0);
+            resolve({ok:!error && status>=200 && status<300, body:typeof data==="string"?data.trim():""});
+          });
+        } catch (_) {resolve({ok:false,body:""});}
+      });
+      const json = r => {try{return r.ok?JSON.parse(r.body):null;}catch(_){return null;}};
+      const v4 = x => typeof x==="string" && /^(\d{1,3}\.){3}\d{1,3}$/.test(x) && x.split(".").every(n=>Number(n)<=255);
+      const v6 = x => typeof x==="string" && x.includes(":") && /^[0-9a-f:]+$/i.test(x);
+      const cc = x => /^[A-Z]{2}$/i.test(String(x||"")) ? String(x).toUpperCase() : "";
+      const asn = x => {const s=String(x||"").replace(/^AS/i,"");return /^\d+$/.test(s)?"AS"+s:"";};
+      const done = (content,backgroundColor=GRAY,url) => $done(url?{content,backgroundColor,url}:{content,backgroundColor});
+      const fetch4 = async () => {const j=json(await get("https://api.ipify.org?format=json"));return j&&v4(j.ip)?j.ip:"";};
+      const pure = async () => json(await get("https://my.ippure.com/v1/info"));
+      const local = ip => {
+        let a="",c="";
+        try {a=asn($utils.ipasn(ip));}catch(_){}
+        try {c=cc($utils.geoip(ip));}catch(_){}
+        return {a,c};
+      };
+      const pc = async ip => {
+        if (!v4(ip)) return null;
+        const j=json(await get("https://proxycheck.io/v3/"+ip));
+        return j&&j.status==="ok"&&j[ip]&&typeof j[ip]==="object"?j[ip]:null;
+      };
+      const score = x => {const n=typeof x==="number"?x:typeof x==="string"&&x.trim()!==""?Number(x):NaN;return Number.isFinite(n)&&n>=0&&n<=100?n:null;};
+      const details = ip => "https://ippure.com";
+      
+      (async()=>{
+      const [ip,p]=await Promise.all([fetch4(),pure()]);
+      if(!ip) return done("IPv4 未测通");
+      let {a,c}=local(ip);
+      if(p&&p.ip===ip){a=asn(p.asn)||a;c=cc(p.countryCode)||c;}
+      if(!a||!c){const x=await pc(ip);if(x){a=a||asn((x.network||{}).asn);c=c||cc((x.location||{}).country_code);}}
+      done([a,c].filter(Boolean).join(" · ")||"归属未知",a&&c?BLUE:GRAY,details(ip));
+      })().catch(()=>done("检测异常"));
+  tommy-v1-ip-risk:
+    payload: |
+      const GRAY = "#38383A", BLUE = "#336BB1", AMBER = "#B98625";
+      const get = (url, timeout=5) => new Promise(resolve => {
+        try {
+          $httpClient.get({url, timeout, "auto-cookie":false}, (error,response,data) => {
+            const status=Number((response||{}).status||(response||{}).statusCode||0);
+            resolve({ok:!error && status>=200 && status<300, body:typeof data==="string"?data.trim():""});
+          });
+        } catch (_) {resolve({ok:false,body:""});}
+      });
+      const json = r => {try{return r.ok?JSON.parse(r.body):null;}catch(_){return null;}};
+      const v4 = x => typeof x==="string" && /^(\d{1,3}\.){3}\d{1,3}$/.test(x) && x.split(".").every(n=>Number(n)<=255);
+      const v6 = x => typeof x==="string" && x.includes(":") && /^[0-9a-f:]+$/i.test(x);
+      const cc = x => /^[A-Z]{2}$/i.test(String(x||"")) ? String(x).toUpperCase() : "";
+      const asn = x => {const s=String(x||"").replace(/^AS/i,"");return /^\d+$/.test(s)?"AS"+s:"";};
+      const done = (content,backgroundColor=GRAY,url) => $done(url?{content,backgroundColor,url}:{content,backgroundColor});
+      const fetch4 = async () => {const j=json(await get("https://api.ipify.org?format=json"));return j&&v4(j.ip)?j.ip:"";};
+      const pure = async () => json(await get("https://my.ippure.com/v1/info"));
+      const local = ip => {
+        let a="",c="";
+        try {a=asn($utils.ipasn(ip));}catch(_){}
+        try {c=cc($utils.geoip(ip));}catch(_){}
+        return {a,c};
+      };
+      const pc = async ip => {
+        if (!v4(ip)) return null;
+        const j=json(await get("https://proxycheck.io/v3/"+ip));
+        return j&&j.status==="ok"&&j[ip]&&typeof j[ip]==="object"?j[ip]:null;
+      };
+      const score = x => {const n=typeof x==="number"?x:typeof x==="string"&&x.trim()!==""?Number(x):NaN;return Number.isFinite(n)&&n>=0&&n<=100?n:null;};
+      const details = ip => "https://ippure.com";
+      
+      (async()=>{
+      const [ip,p]=await Promise.all([fetch4(),pure()]);
+      if(!ip) return done("IPv4 未测通");
+      let n=p&&p.ip===ip?score(p.fraudScore):null, source="IPP", url=details(ip);
+      if(n===null){const x=await pc(ip);n=x?score((x.detections||{}).risk):null;source="PC";url="https://proxycheck.io/";}
+      if(n===null) return done("暂无评分");
+      done(n+"/100 · "+source,n>=70?"#B92F35":n>=40?AMBER:BLUE,url);
+      })().catch(()=>done("检测异常"));
+  tommy-v1-ip-type:
+    payload: |
+      const GRAY = "#38383A", BLUE = "#336BB1", AMBER = "#B98625";
+      const get = (url, timeout=5) => new Promise(resolve => {
+        try {
+          $httpClient.get({url, timeout, "auto-cookie":false}, (error,response,data) => {
+            const status=Number((response||{}).status||(response||{}).statusCode||0);
+            resolve({ok:!error && status>=200 && status<300, body:typeof data==="string"?data.trim():""});
+          });
+        } catch (_) {resolve({ok:false,body:""});}
+      });
+      const json = r => {try{return r.ok?JSON.parse(r.body):null;}catch(_){return null;}};
+      const v4 = x => typeof x==="string" && /^(\d{1,3}\.){3}\d{1,3}$/.test(x) && x.split(".").every(n=>Number(n)<=255);
+      const v6 = x => typeof x==="string" && x.includes(":") && /^[0-9a-f:]+$/i.test(x);
+      const cc = x => /^[A-Z]{2}$/i.test(String(x||"")) ? String(x).toUpperCase() : "";
+      const asn = x => {const s=String(x||"").replace(/^AS/i,"");return /^\d+$/.test(s)?"AS"+s:"";};
+      const done = (content,backgroundColor=GRAY,url) => $done(url?{content,backgroundColor,url}:{content,backgroundColor});
+      const fetch4 = async () => {const j=json(await get("https://api.ipify.org?format=json"));return j&&v4(j.ip)?j.ip:"";};
+      const pure = async () => json(await get("https://my.ippure.com/v1/info"));
+      const local = ip => {
+        let a="",c="";
+        try {a=asn($utils.ipasn(ip));}catch(_){}
+        try {c=cc($utils.geoip(ip));}catch(_){}
+        return {a,c};
+      };
+      const pc = async ip => {
+        if (!v4(ip)) return null;
+        const j=json(await get("https://proxycheck.io/v3/"+ip));
+        return j&&j.status==="ok"&&j[ip]&&typeof j[ip]==="object"?j[ip]:null;
+      };
+      const score = x => {const n=typeof x==="number"?x:typeof x==="string"&&x.trim()!==""?Number(x):NaN;return Number.isFinite(n)&&n>=0&&n<=100?n:null;};
+      const details = ip => "https://ippure.com";
+      
+      (async()=>{
+      const [ip,p]=await Promise.all([fetch4(),pure()]);
+      if(!ip) return done("IPv4 未测通");
+      if(p&&p.ip===ip&&typeof p.isResidential==="boolean"){
+        const label=p.isResidential?"住宅":"非住宅";
+        const subtype=typeof p.isBroadcast==="boolean"?(p.isBroadcast?"广播":"原生"):"IPP";
+        return done(label+" · "+subtype,BLUE,details(ip));
+      }
+      const x=await pc(ip);
+      const type=x&&String((x.network||{}).type||"").toLowerCase();
+      const label=({residential:"住宅",business:"企业",wireless:"移动",hosting:"机房"})[type];
+      if(!label) return done("类型未知");
+      done(label+" · PC",BLUE,"https://proxycheck.io/");
+      })().catch(()=>done("检测异常"));
   tommy-v1-ip-stack:
     payload: |
-      const GRAY = "#38383A";
-      const get = (url, timeout = 5) => new Promise(resolve => {
+      const GRAY = "#38383A", BLUE = "#336BB1", AMBER = "#B98625";
+      const get = (url, timeout=5) => new Promise(resolve => {
         try {
-          $httpClient.get({url, timeout, "auto-cookie": false}, (error, response, data) => {
-            const status = Number((response || {}).status || (response || {}).statusCode || 0);
-            resolve({ok: !error && status >= 200 && status < 300, body: typeof data === "string" ? data.trim() : ""});
+          $httpClient.get({url, timeout, "auto-cookie":false}, (error,response,data) => {
+            const status=Number((response||{}).status||(response||{}).statusCode||0);
+            resolve({ok:!error && status>=200 && status<300, body:typeof data==="string"?data.trim():""});
           });
-        } catch (_) { resolve({ok: false, body: ""}); }
+        } catch (_) {resolve({ok:false,body:""});}
       });
-      const json = r => {try {return r.ok ? JSON.parse(r.body) : null;} catch (_) {return null;}};
-      const v4 = x => typeof x === "string" && /^(\d{1,3}\.){3}\d{1,3}$/.test(x) && x.split(".").every(n => Number(n) <= 255);
-      const v6 = x => typeof x === "string" && x.includes(":") && /^[0-9a-f:.]+$/i.test(x) && !/^::ffff:/i.test(x);
-      const result = (content, color = GRAY, url) => $done(url ? {content, backgroundColor: color, url} : {content, backgroundColor: color});
-      (async () => {
-        const [a,b] = await Promise.all([get("https://api.ipify.org?format=json"), get("https://api6.ipify.org?format=json")]);
-        const four = json(a), six = json(b);
-        const a4 = four && v4(four.ip), a6 = six && v6(six.ip);
-        result("IPv4: " + (a4 ? four.ip : "未测通") + "\nIPv6: " + (a6 ? six.ip : "未测通"), a4 || a6 ? "#336BB1" : GRAY);
-      })().catch(() => result("Script error"));
+      const json = r => {try{return r.ok?JSON.parse(r.body):null;}catch(_){return null;}};
+      const v4 = x => typeof x==="string" && /^(\d{1,3}\.){3}\d{1,3}$/.test(x) && x.split(".").every(n=>Number(n)<=255);
+      const v6 = x => typeof x==="string" && x.includes(":") && /^[0-9a-f:]+$/i.test(x);
+      const cc = x => /^[A-Z]{2}$/i.test(String(x||"")) ? String(x).toUpperCase() : "";
+      const asn = x => {const s=String(x||"").replace(/^AS/i,"");return /^\d+$/.test(s)?"AS"+s:"";};
+      const done = (content,backgroundColor=GRAY,url) => $done(url?{content,backgroundColor,url}:{content,backgroundColor});
+      const fetch4 = async () => {const j=json(await get("https://api.ipify.org?format=json"));return j&&v4(j.ip)?j.ip:"";};
+      const pure = async () => json(await get("https://my.ippure.com/v1/info"));
+      const local = ip => {
+        let a="",c="";
+        try {a=asn($utils.ipasn(ip));}catch(_){}
+        try {c=cc($utils.geoip(ip));}catch(_){}
+        return {a,c};
+      };
+      const pc = async ip => {
+        if (!v4(ip)) return null;
+        const j=json(await get("https://proxycheck.io/v3/"+ip));
+        return j&&j.status==="ok"&&j[ip]&&typeof j[ip]==="object"?j[ip]:null;
+      };
+      const score = x => {const n=typeof x==="number"?x:typeof x==="string"&&x.trim()!==""?Number(x):NaN;return Number.isFinite(n)&&n>=0&&n<=100?n:null;};
+      const details = ip => "https://ippure.com";
+      
+      (async()=>{
+      const [ip,p,r]=await Promise.all([fetch4(),pure(),get("https://api6.ipify.org?format=json")]);
+      const j=json(r);
+      const ip6=j&&v6(j.ip)?j.ip:p&&v6(p.ip)?p.ip:"";
+      if(!ip6) return done("IPv6 未测通",GRAY,"https://test-ipv6.com");
+      let {a,c}=local(ip6);
+      if(p&&p.ip===ip6){a=asn(p.asn)||a;c=cc(p.countryCode)||c;}
+      let c4=ip?local(ip).c:"";
+      if(ip&&p&&p.ip===ip)c4=cc(p.countryCode)||c4;
+      if(ip&&!c4){const x=await pc(ip);if(x)c4=cc((x.location||{}).country_code);}
+      const mismatch=!!(c&&c4&&c!==c4);
+      done([c,a].filter(Boolean).join(" · ")||"IPv6 已测通",mismatch?AMBER:BLUE,"https://test-ipv6.com");
+      })().catch(()=>done("检测异常"));
   tommy-v1-dns-resolver:
     payload: |
       const GRAY = "#38383A";
@@ -711,8 +722,17 @@ script-providers:
         const dns = j.filter(x => x && x.type === "dns" && (v4(x.ip) || v6(x.ip)));
         const unique = dns.filter((x,i) => dns.findIndex(y => y.ip === x.ip) === i);
         if (!unique.length) return result("No resolver observed", GRAY, url);
-        const first = unique[0];
-        const location = first.country_name || first.country || "";
-        const details = unique.length + " DNS · " + first.ip + (location ? " · " + location : "");
-        result(details, "#336BB1", url);
+        const providers = unique.map(x => {
+          let a = String(x.asn || "").match(/(?:AS)?(\d+)/i);
+          try {const n=$utils.ipasn(x.ip);if(n)a=String(n).match(/(?:AS)?(\d+)/i);}catch(_){}
+          if(a&&a[1]==="13335")return "CF";
+          if(a&&a[1]==="15169")return "Google";
+          if(a&&a[1]==="19281")return "Quad9";
+          if(a&&a[1]==="36692")return "OpenDNS";
+          if(/^162\.15[89]\./.test(x.ip)||/^172\.(6[4-9]|7[01])\./.test(x.ip))return "CF";
+          return a?"AS"+a[1]:"";
+        });
+        const known = [...new Set(providers.filter(Boolean))];
+        const label = providers.every(Boolean)?(known.length===1?known[0]:"混合"):"详情";
+        result(unique.length+" DNS · "+label,"#336BB1",url);
       })().catch(() => result("Script error"));
